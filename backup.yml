@@ -1,0 +1,27 @@
+name: database-backup
+
+# Faable's free plan has no managed database and no backups, so the data lives in
+# Neon and this workflow keeps a daily compressed dump as a build artifact.
+on:
+  schedule:
+    - cron: "0 3 * * *"        # 03:00 UTC every day
+  workflow_dispatch:            # or press "Run workflow" manually
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install postgres client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Dump database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          chmod +x scripts/backup.sh
+          ./scripts/backup.sh backups 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deepdive-db-${{ github.run_number }}
+          path: backups/*.sql.gz
+          retention-days: 30

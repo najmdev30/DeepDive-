@@ -1,0 +1,5 @@
+{
+  "buildpack": "python",
+  "name": "deepdive-online",
+  "healthcheck": "/health"
+}

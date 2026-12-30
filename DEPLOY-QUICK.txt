@@ -1,0 +1,26 @@
+DeepDive Online — 4 خطوات مختصرة
+================================
+
+1) GitHub
+   git init && git add . && git commit -m "DeepDive online server"
+   git branch -M main
+   git remote add origin https://github.com/<user>/deepdive-server.git
+   git push -u origin main
+   (المهم: main.py و requirements.txt في جذر المستودع)
+
+2) Neon (مجاني، بلا بطاقة)
+   neon.com → Sign up → Create project (Region: eu-central-1) → Connect
+   Connection pooling: ON → انسخ السلسلة وأضف +psycopg بعد postgresql
+
+3) Faable
+   New Project → Deploy from GitHub → اختر المستودع
+   Secrets:
+     DATABASE_URL = postgresql+psycopg://...neon.tech/neondb?sslmode=require
+     JWT_SECRET   = python3 -c "import secrets;print(secrets.token_urlsafe(48))"
+     ADMIN_TOKEN  = python3 -c "import secrets;print(secrets.token_urlsafe(24))"
+   Deploy (Faable يكتشف uvicorn main:app تلقائيًا)
+
+4) تحقّق
+   curl https://<app>.faable.run/health
+   → {"ok":true,"storage":"postgres","warnings":[]}
+   ثم في اللعبة: Online → Account → ضع العنوان → Connect
