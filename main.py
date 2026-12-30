@@ -117,6 +117,7 @@ class Player(Base):
     level: Mapped[int] = mapped_column(Integer, default=1)
     title: Mapped[str] = mapped_column(String(40), default="")
     country: Mapped[str] = mapped_column(String(2), default="")
+    avatar: Mapped[str] = mapped_column(String(24), default="")
     clan_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     progress: Mapped[str] = mapped_column(Text, default="{}")
     progress_version: Mapped[int] = mapped_column(Integer, default=0)
@@ -417,7 +418,7 @@ Neon notes that matter here:
 
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -477,8 +478,17 @@ if _is_sqlite:
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+AVATARS = {"boy_1", "boy_2", "boy_3", "boy_4", "girl_1", "girl_2", "girl_3", "girl_4"}
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    # Idempotent migration for databases created before player avatars existed.
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE players ADD COLUMN avatar VARCHAR(24) DEFAULT ''"))
+    except Exception:
+        pass
 
 
 def get_db():
@@ -1019,6 +1029,7 @@ def serialize_entry(rank: int, bs: BestScore, p: Player) -> dict:
         "level": p.level,
         "title": p.title,
         "country": p.country,
+        "avatar": p.avatar,
         "score": bs.score,
         "clan_id": p.clan_id,
     }
@@ -1596,6 +1607,7 @@ def _player_json(p: Player, db: Session | None = None) -> dict:
         "xp_for_next": xp_for_level(p.level + 1) - xp_for_level(p.level),
         "title": p.title,
         "country": p.country,
+        "avatar": p.avatar,
         "clan_id": p.clan_id,
         "created_at": iso(p.created_at),
         "last_seen": iso(p.last_seen),
@@ -1644,6 +1656,8 @@ class RegisterIn(BaseModel):
     username: str
     password: str
     guest_token: str | None = None
+    country: str | None = None
+    avatar: str | None = None
 
 
 class LoginIn(BaseModel):
@@ -1689,6 +1703,10 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)) 
         except HTTPException:
             guest = None
     ph, salt = hash_password(body.password)
+    country = (body.country or "").strip().upper()[:2]
+    avatar = (body.avatar or "").strip()
+    if avatar not in AVATARS:
+        avatar = ""
     if guest is not None and guest.is_guest:
         # upgrade in place: progress, XP, achievements all stay
         guest.username = name
@@ -1696,11 +1714,16 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)) 
         guest.pass_hash = ph
         guest.salt = salt
         guest.is_guest = False
+        if country.isalpha():
+            guest.country = country
+        if avatar:
+            guest.avatar = avatar
         player = guest
     else:
         player = Player(id=new_player_id(), username=name, username_lower=name.lower(),
                         pass_hash=ph, salt=salt, is_guest=False,
-                        stats=json.dumps(default_stats()))
+                        country=country if country.isalpha() else "",
+                        avatar=avatar, stats=json.dumps(default_stats()))
         db.add(player)
     try:
         db.commit()
